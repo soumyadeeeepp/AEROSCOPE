@@ -1,0 +1,65 @@
+name: Website and live flights
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy the website files
+        run: |
+          mkdir -p _site/data
+          cp -r index.html Python-Code-2.py flight_data.sql sample_data.sql requirements.txt README.md LICENSE assets _site/
+      - name: Download every aircraft in the air from the OpenSky Network
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request
+          out_path = '_site/data/world.json'
+          fields = ['icao24', 'callsign', 'country', 'lat', 'lon', 'alt_m', 'speed_kmh', 'heading', 'time']
+          try:
+              req = urllib.request.Request('https://opensky-network.org/api/states/all',
+                                           headers={'User-Agent': 'AEROSCOPE (github.com/soumyadeeeepp/AEROSCOPE)'})
+              with urllib.request.urlopen(req, timeout=90) as r:
+                  data = json.load(r)
+              rows = []
+              for s in data.get('states') or []:
+                  lon, lat, ground = s[5], s[6], s[8]
+                  if lat is None or lon is None or ground:
+                      continue
+                  alt = s[13] if s[13] is not None else s[7]
+                  rows.append([s[0], (s[1] or '').strip(), s[2], round(lat, 4), round(lon, 4),
+                               None if alt is None else round(alt),
+                               None if s[9] is None else round(s[9] * 3.6),
+                               None if s[10] is None else round(s[10]),
+                               s[3] or s[4]])
+              with open(out_path, 'w') as f:
+                  json.dump({'source': 'OpenSky Network', 'time': data.get('time'), 'fields': fields, 'aircraft': rows}, f, separators=(',', ':'))
+              print(len(rows), 'aircraft in the air')
+          except Exception as e:
+              print('OpenSky download failed:', e)
+              try:
+                  urllib.request.urlretrieve('https://soumyadeeeepp.github.io/AEROSCOPE/data/world.json', out_path)
+                  print('Kept the previous snapshot')
+              except Exception as e2:
+                  print('No previous snapshot:', e2)
+          PY
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
