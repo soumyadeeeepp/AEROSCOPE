@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AEROSCOPE · Live flight tracker</title>
+<meta name="description" content="Every aircraft in the air on a live world map. Paste your AviationStack API key to search flights with the AEROSCOPE Python program, running in your browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2338bdf8' d='M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+:root{--bg:#070d1a;--panel:#0f182b;--panel2:#16213a;--glass:rgba(13,21,38,.82);--line:#24314f;--line2:#2f3f63;--text:#e8eef8;--muted:#93a4c3;--sky:#38bdf8;--amber:#f59e0b;--green:#34d399;--pink:#f472b6;--red:#f87171;--mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",Menlo,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+a{color:var(--sky)}
+button{font:inherit;cursor:pointer}
+.hidden{display:none!important}
+header{height:58px;display:flex;align-items:center;gap:18px;padding:0 20px;border-bottom:1px solid var(--line);background:#0a1222;position:relative;z-index:1000}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.2em;font-size:17px;color:var(--text);text-decoration:none}
+.brand svg{width:24px;height:24px;fill:var(--sky);transform:rotate(45deg)}
+nav{display:flex;gap:4px}
+nav button{background:none;border:0;color:var(--muted);padding:7px 12px;border-radius:8px;font-weight:600}
+nav button:hover{color:var(--text);background:var(--panel)}
+nav button.on{color:var(--text);background:var(--panel2);box-shadow:inset 0 -2px 0 var(--sky)}
+.session{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.pill{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:3px 10px;white-space:nowrap}
+.btn{background:var(--panel2);color:var(--text);border:1px solid var(--line2);border-radius:10px;padding:8px 14px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--sky)}
+.btn.primary{background:linear-gradient(135deg,#38bdf8,#0ea5e9);color:#03121f;border-color:transparent}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.small{padding:5px 11px;font-size:13px;border-radius:8px}
+.btn:disabled{opacity:.55;cursor:default}
+input{font:inherit}
+.view{display:none}
+.view.on{display:block}
+/* key gate */
+.gate{min-height:calc(100vh - 58px);display:grid;place-items:center;padding:40px 20px;background:radial-gradient(1100px 520px at 75% 0%,rgba(56,189,248,.14),transparent 60%),radial-gradient(900px 500px at 0% 100%,rgba(245,158,11,.09),transparent 60%)}
+.gate-card{width:min(660px,100%);background:rgba(15,24,43,.94);border:1px solid var(--line);border-radius:20px;padding:34px;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.gate h1{margin:0 0 6px;font-size:34px;letter-spacing:.22em}
+.gate .tag{margin:0 0 22px;color:var(--muted)}
+.keyrow{display:flex;gap:10px}
+.keyrow input{flex:1;background:#0a1324;color:var(--text);border:1px solid var(--line2);border-radius:12px;padding:12px 14px;font-family:var(--mono)}
+.keyrow input:focus{outline:2px solid var(--sky);outline-offset:1px}
+.chk{display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--muted);font-size:14px}
+.err{color:#fca5a5;margin-top:12px;min-height:22px;font-size:14px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:22px}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13.5px;color:var(--muted)}
+.step b{display:block;color:var(--text);margin-bottom:2px;font-size:14px}
+.fine{font-size:12.5px;color:var(--muted);margin-top:18px}
+/* live map stage */
+.stage{position:relative;height:calc(100vh - 58px);overflow:hidden}
+#map{position:absolute;inset:0;background:#0a0f1a}
+#planes{position:absolute;left:0;top:0;z-index:450;pointer-events:none;transition:opacity .15s}
+.searchbar{position:absolute;z-index:900;top:16px;left:50%;transform:translateX(-50%);width:min(620px,calc(100% - 32px))}
+.sbox{display:flex;align-items:center;gap:10px;background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line2);border-radius:16px;padding:7px 7px 7px 16px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+.sbox:focus-within{border-color:var(--sky);box-shadow:0 0 0 3px rgba(56,189,248,.18),0 18px 50px rgba(0,0,0,.45)}
+.sbox svg{width:20px;height:20px;fill:none;stroke:var(--muted);stroke-width:2;flex:none}
+.sbox input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--text);font-size:16px;letter-spacing:.02em}
+.sbox input::placeholder{color:#7c8db0}
+.sbox .btn{padding:9px 18px;border-radius:11px}
+.shint{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:7px 6px 0;font-size:12px;color:var(--muted)}
+.shint .py{display:inline-flex;align-items:center;gap:6px}
+.dot{width:7px;height:7px;border-radius:50%;background:#64748b;display:inline-block}
+.dot.ok{background:var(--green)}
+.dot.wait{background:var(--amber);animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.3}}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 4px 0}
+.chip{background:rgba(22,33,58,.85);border:1px solid var(--line2);color:var(--text);border-radius:999px;padding:3px 10px;font-size:12.5px;font-family:var(--mono)}
+.chip:hover{border-color:var(--sky)}
+.chips .lbl{font-size:12px;color:var(--muted);align-self:center;margin-right:2px}
+.statbar{position:absolute;z-index:800;left:14px;bottom:24px;background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line2);border-radius:14px;padding:10px 14px;font-size:13px;color:var(--muted);max-width:min(430px,calc(100% - 28px))}
+.statbar b{color:var(--text)}
+.statbar .big{font-size:22px;font-weight:800;color:var(--text);letter-spacing:.01em}
+.legend{display:flex;gap:12px;margin-top:6px;font-size:12px;flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.livedot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px;animation:pulse 1.8s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.6)}70%{box-shadow:0 0 0 9px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}
+.hovertip{position:absolute;z-index:850;pointer-events:none;background:rgba(7,13,26,.92);border:1px solid var(--line2);border-radius:8px;padding:4px 8px;font-size:12px;font-family:var(--mono);white-space:nowrap;transform:translate(12px,-50%)}
+/* result panel */
+.panel{position:absolute;z-index:900;top:16px;right:16px;bottom:24px;width:400px;max-width:calc(100% - 32px);overflow:auto;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line2);border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,.5);padding:18px}
+.stage.withpanel .searchbar{left:16px;transform:none;width:min(560px,calc(100% - 448px))}
+.phead{display:flex;align-items:flex-start;gap:10px}
+.phead .x{margin-left:auto;background:none;border:0;color:var(--muted);font-size:22px;line-height:1;padding:0 4px}
+.phead .x:hover{color:var(--text)}
+.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.fno{font-size:30px;font-weight:800;letter-spacing:.03em;line-height:1.15;font-family:var(--mono)}
+.sub{color:var(--muted);font-size:13.5px}
+.badge{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;border-radius:7px;padding:3px 8px;margin-top:6px}
+.st-active{background:rgba(52,211,153,.15);color:#6ee7b7}
+.st-scheduled{background:rgba(96,165,250,.16);color:#93c5fd}
+.st-landed{background:rgba(34,211,238,.14);color:#67e8f9}
+.st-cancelled,.st-incident{background:rgba(248,113,113,.16);color:#fca5a5}
+.st-diverted{background:rgba(245,158,11,.16);color:#fcd34d}
+.st-unknown,.st-saved{background:rgba(148,163,184,.16);color:#cbd5e1}
+.route{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin:18px 0 6px;background:rgba(10,18,34,.7);border:1px solid var(--line);border-radius:14px;padding:14px}
+.route .iata{font-size:26px;font-weight:800;font-family:var(--mono);letter-spacing:.04em}
+.route .apname{font-size:12.5px;color:var(--muted);line-height:1.35}
+.route .r{text-align:right}
+.route .mid{display:flex;align-items:center;gap:4px;color:var(--amber)}
+.route .mid i{display:block;width:26px;border-top:2px dashed var(--line2)}
+.route .mid svg{width:20px;height:20px;fill:var(--amber);transform:rotate(90deg)}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.tile{background:rgba(10,18,34,.7);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.tile span{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.tile b{font-size:18px;font-family:var(--mono)}
+.tile em{display:block;font-style:normal;font-size:12px;color:var(--muted)}
+.notice{margin-top:12px;background:rgba(10,18,34,.7);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:14px;color:#c7d2e6}
+.notice.bad{border-color:rgba(248,113,113,.45);color:#fecaca}
+.saved{margin-top:12px;font-size:12.5px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.saved svg{width:14px;height:14px;fill:var(--green)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+details.pyout{margin-top:14px;border:1px solid var(--line);border-radius:12px;background:#060b16}
+details.pyout summary{cursor:pointer;padding:9px 12px;font-size:13px;color:var(--muted);list-style:none;display:flex;align-items:center;gap:8px}
+details.pyout summary::-webkit-details-marker{display:none}
+details.pyout summary::before{content:'▸';color:var(--sky)}
+details.pyout[open] summary::before{content:'▾'}
+details.pyout summary code{color:#fcd34d}
+details.pyout pre{margin:0;padding:4px 14px 14px;font-family:var(--mono);font-size:12.5px;color:#cde3ff;white-space:pre-wrap;line-height:1.5}
+.spinner{display:inline-block;width:16px;height:16px;border:2px solid var(--line2);border-top-color:var(--sky);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-3px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.note{font-size:12px;color:var(--muted);margin-top:10px}
+.leaflet-container{font:inherit;background:#0a0f1a}
+.leaflet-control-attribution{background:rgba(7,13,26,.7)!important;color:#8191ad!important}
+.leaflet-control-attribution a{color:#a5b4cf!important}
+.leaflet-bar a{background:var(--panel2)!important;color:var(--text)!important;border-color:var(--line)!important}
+.leaflet-top.leaflet-left{top:84px}
+.pin{width:18px;height:18px;border-radius:50%;background:var(--pink);border:3px solid #fff;box-shadow:0 0 0 6px rgba(244,114,182,.35)}
+/* pages */
+.page{max-width:1080px;margin:0 auto;padding:26px 20px 60px}
+.page h2{margin:0 0 6px;font-size:24px}
+.page .lead{color:var(--muted);margin:0 0 18px}
+.mysql{background:#0c0c0c;color:#cccccc;border-radius:12px;border:1px solid #2b2b2b;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+.mysql .title{background:#1f1f1f;color:#e5e5e5;font-size:13px;padding:7px 12px;border-bottom:1px solid #2b2b2b;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.mysql .screen{font-family:Consolas,var(--mono);font-size:13px;line-height:1.35;padding:12px 14px;min-height:360px;max-height:60vh;overflow:auto;white-space:pre}
+.mysql input{border:0;outline:0;background:transparent;color:#fff;font:inherit;padding:0;width:70%}
+.mysql .e{color:#ff7b7b}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.card h3{margin:0 0 8px;font-size:16px}
+pre.code{background:#0a1324;border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow:auto;font-family:var(--mono);font-size:13px;color:#cde3ff;margin:0}
+.about p,.about li{color:#c7d2e6}
+.about h3{margin-top:26px}
+table.t{border-collapse:collapse;width:100%;font-size:14px}
+table.t td,table.t th{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}
+table.t th{color:var(--muted);font-weight:600}
+@media (max-width:900px){
+  header{padding:0 12px;gap:10px}.brand span{display:none}.session .pill:not(#keypill){display:none}
+  .panel{top:auto;left:8px;right:8px;bottom:8px;width:auto;max-width:none;max-height:58%}
+  .stage.withpanel .searchbar,.searchbar{left:50%;transform:translateX(-50%);width:calc(100% - 24px);top:10px}
+  .leaflet-top.leaflet-left{top:150px}
+  .statbar{bottom:auto;top:118px;left:8px;padding:7px 10px}.statbar .legend,.statbar .more{display:none}.statbar .big{font-size:16px}
+  .steps,.grid2{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="#" data-go="live"><svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg><span>AEROSCOPE</span></a>
+  <nav>
+    <button data-go="live" class="on">Live map</button>
+    <button data-go="database">Database</button>
+    <button data-go="about">About</button>
+  </nav>
+  <div class="session hidden" id="session">
+    <span class="pill" id="keypill">Key ····</span>
+    <span class="pill" id="reqpill" title="Each search or look-up uses 1 AviationStack request. The free plan allows 100 requests a month.">0 requests</span>
+    <button class="btn small" id="changekey">Change key</button>
+  </div>
+</header>
+
+<!-- API key -->
+<section class="gate hidden" id="gate">
+  <div class="gate-card">
+    <h1>AEROSCOPE</h1>
+    <p class="tag">A flight tracking system. See every aircraft in the air right now on a world map, and search any flight with the AEROSCOPE Python program, running in your browser.</p>
+    <form id="keyform" autocomplete="off">
+      <div class="keyrow">
+        <input type="password" id="keyinput" placeholder="Paste your AviationStack API key" spellcheck="false" aria-label="AviationStack API key">
+        <button class="btn primary" type="submit">Start</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="showkey"> Show key</label>
+      <label class="chk"><input type="checkbox" id="remember"> Remember my key on this device</label>
+      <div class="err" id="keyerr" role="alert"></div>
+    </form>
+    <div class="steps">
+      <div class="step"><b>1. Paste your key</b>Free from <a href="https://aviationstack.com/signup/free" target="_blank" rel="noopener">aviationstack.com</a></div>
+      <div class="step"><b>2. Watch the world</b>Every aircraft in the air, on a live map</div>
+      <div class="step"><b>3. Search and save</b>Python-Code-2.py looks it up and saves it</div>
+    </div>
+    <p class="fine">Your key stays in this browser and is sent only to api.aviationstack.com. Starting is free; each search or look-up uses 1 request (the free plan allows 100 a month). The <a href="#" data-go="database">database</a> and <a href="#" data-go="about">About</a> pages work without a key.</p>
+  </div>
+</section>
+
+<!-- Live map -->
+<section class="view" id="v-live">
+  <div class="stage" id="stage">
+    <div id="map"></div>
+    <canvas id="planes"></canvas>
+    <div class="hovertip hidden" id="hovertip"></div>
+
+    <div class="searchbar">
+      <form class="sbox" id="searchform" autocomplete="off">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="q" placeholder="Search a flight number, e.g. AI112" spellcheck="false" aria-label="Flight number">
+        <button class="btn primary" type="submit" id="searchbtn">Search</button>
+      </form>
+      <div class="shint"><span class="py"><span class="dot" id="pydot"></span><span id="pystate">Python is not loaded yet</span></span><span>1 request per search</span></div>
+      <div class="chips" id="recent"></div>
+    </div>
+
+    <div class="statbar" id="statbar">
+      <div><span class="livedot"></span><span class="big" id="s-count">—</span> <span>aircraft in the air</span></div>
+      <div class="more" id="s-time">Loading positions…</div>
+      <div class="legend"><span><i style="background:#34d399"></i>below 3 km</span><span><i style="background:#38bdf8"></i>3–9 km</span><span><i style="background:#f59e0b"></i>above 9 km</span></div>
+    </div>
+
+    <aside class="panel hidden" id="panel"></aside>
+  </div>
+</section>
+
+<!-- Database -->
+<section class="view" id="v-database">
+  <div class="page">
+    <h2>Database: <code>flight_data.flights</code></h2>
+    <p class="lead">The table is created from the project's SQL code and starts with the 7 flights saved by the original program on 5 December 2024 (ids 48 to 54). Flights you search or save on this site are added after them and kept in this browser.</p>
+    <div class="mysql">
+      <div class="title"><span>MySQL-style console · runs SQLite in your browser</span>
+        <span style="display:flex;gap:8px"><button class="btn small" id="dbdownload">Download as .sql</button><button class="btn small" id="dbreset">Reset to the original 7 rows</button></span></div>
+      <div class="screen" id="mysql">Loading the database…</div>
+    </div>
+    <p class="note">Try <code>SELECT * FROM flights;</code>, <code>SELECT * FROM flights WHERE status='active';</code>, <code>DESCRIBE flights;</code> or <code>SELECT COUNT(*) FROM flights;</code>. The download is a MySQL script you can import into your own <code>flight_data</code> database.</p>
+    <div class="grid2">
+      <div class="card"><h3>SQL code (MySQL)</h3><pre class="code" id="sqlcode"></pre></div>
+      <div class="card"><h3>The two queries the program runs</h3><pre class="code">-- save a flight (saving_of_details)
+INSERT INTO flights (flight_number,latitude,longitude,altitude,speed,departure,arrival,status)
+VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+
+-- show the latest saved status (show_latest_flight_status)
+SELECT * FROM flights WHERE flight_number=%s
+ORDER BY timestamp DESC LIMIT 1</pre></div>
+    </div>
+  </div>
+</section>
+
+<!-- About -->
+<section class="view" id="v-about">
+  <div class="page about">
+    <h2>About AEROSCOPE</h2>
+    <p class="lead">AEROSCOPE is a flight tracking program written in Python. It asks for a flight number, gets the flight's details from the AviationStack API, saves them in a MySQL table and prints the latest saved status. This website shows every aircraft in the air on a world map and runs the same Python program in your browser.</p>
+    <h3>How the website works</h3>
+    <table class="t">
+      <tr><th>Part</th><th>What happens</th></tr>
+      <tr><td>World map</td><td>About every 15 minutes, a GitHub Actions job downloads the position of every aircraft in the air from the <a href="https://opensky-network.org" target="_blank" rel="noopener">OpenSky Network</a> and publishes it with this site. The map draws all of them. Between updates, each plane moves forward by its reported speed and heading, so its position on the map is an estimate.</td></tr>
+      <tr><td>Search</td><td>Loads <a href="https://github.com/soumyadeeeepp/AEROSCOPE/blob/main/Python-Code-2.py" target="_blank" rel="noopener">Python-Code-2.py</a> into Python running in the browser (<a href="https://pyodide.org" target="_blank" rel="noopener">Pyodide</a>) and runs its functions: <code>finding_of_flightdata</code>, <code>saving_of_details</code> and <code>show_latest_flight_status</code>. Each search uses 1 AviationStack request.</td></tr>
+      <tr><td>Click a plane</td><td>Shows its call sign, altitude, speed and heading from OpenSky. "Look up this flight" asks AviationStack for its route (1 request) and saves it with <code>saving_of_details</code>.</td></tr>
+      <tr><td>Database</td><td>The <code>flights</code> table from the project's SQL code, with the original saved rows and a console for SQL queries.</td></tr>
+    </table>
+    <h3>What the browser changes</h3>
+    <ul>
+      <li>A browser cannot open a MySQL connection or a raw network socket. So <code>mysql.connector</code> is replaced by the <code>flights</code> table kept in this browser, and <code>http.client</code> sends its request through the browser. The program's own functions and queries are unchanged.</li>
+      <li>The program's questions for a MySQL user name and passcode are skipped. Your API key comes from the start page.</li>
+    </ul>
+    <h3>Things to know</h3>
+    <ul>
+      <li><b>Units.</b> AviationStack and OpenSky give altitude in metres and speed in km/h (OpenSky in metres per second, converted). Feet and knots are shown alongside.</li>
+      <li><b>Coverage.</b> OpenSky shows aircraft that its receivers can hear, so some areas (for example over oceans) have fewer planes. AviationStack does not have a live position for every flight.</li>
+      <li><b>Requests.</b> The world map is free. Each search or look-up uses 1 AviationStack request; the free plan allows 100 a month.</li>
+      <li><b>Your key.</b> It is kept only in this browser (for this tab, or on this device if you choose "Remember") and sent only to api.aviationstack.com.</li>
+    </ul>
+    <h3>Project files</h3>
+    <ul>
+      <li><a href="https://github.com/soumyadeeeepp/AEROSCOPE/blob/main/Python-Code-2.py" target="_blank" rel="noopener">Python-Code-2.py</a>: the program</li>
+      <li><a href="https://github.com/soumyadeeeepp/AEROSCOPE/blob/main/flight_data.sql" target="_blank" rel="noopener">flight_data.sql</a>: the database and table</li>
+      <li><a href="https://github.com/soumyadeeeepp/AEROSCOPE/blob/main/sample_data.sql" target="_blank" rel="noopener">sample_data.sql</a>: the 7 flights saved on 5 December 2024</li>
+      <li><a href="https://github.com/soumyadeeeepp/AEROSCOPE" target="_blank" rel="noopener">GitHub repository</a></li>
+    </ul>
+    <p class="note">Aircraft positions: The OpenSky Network, <a href="https://opensky-network.org" target="_blank" rel="noopener">opensky-network.org</a>. Flight details: <a href="https://aviationstack.com" target="_blank" rel="noopener">AviationStack</a>. Map: <a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>, tiles © Esri, HERE, Garmin, © OpenStreetMap contributors. Python in the browser: <a href="https://pyodide.org" target="_blank" rel="noopener">Pyodide</a>. In-browser database: <a href="https://sql.js.org" target="_blank" rel="noopener">sql.js</a>.</p>
+  </div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.13.0/sql-wasm.js"></script>
+<script>
+'use strict';
+// ---------------------------------------------------------------- helpers
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k, where = 'local') { try { return (where === 'session' ? sessionStorage : localStorage).getItem(k); } catch (e) { return null; } },
+  set(k, v, where = 'local') { try { (where === 'session' ? sessionStorage : localStorage).setItem(k, v); } catch (e) { /* storage blocked */ } },
+  del(k) { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) { /* ignore */ } },
+};
+const pad = (n) => String(n).padStart(2, '0');
+const mysqlNow = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+const clock = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const fmt = (n, dp = 0) => (n == null || n === '' || Number.isNaN(Number(n)) ? '—' : Number(n).toLocaleString('en-IN', { maximumFractionDigits: dp }));
+const statusClass = (s) => 'st-' + (['active', 'scheduled', 'landed', 'cancelled', 'incident', 'diverted'].includes(s) ? s : 'unknown');
+const PLANE_SVG = '<svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>';
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+// ---------------------------------------------------------------- views
+const S = { key: null, view: 'live', requests: 0 };
+function go(view) {
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.go === view));
+  document.querySelectorAll('.view').forEach((v) => v.classList.remove('on'));
+  const needsKey = view === 'live';
+  $('#gate').classList.toggle('hidden', !(needsKey && !S.key));
+  if (!needsKey || S.key) $('#v-' + view).classList.add('on');
+  if (view === 'live' && S.key) setTimeout(() => { map.invalidateSize(); resizeCanvas(); }, 30);
+  if (view === 'database') { initDbConsole(); focusMysql(); }
+  S.view = view;
+}
+document.addEventListener('click', (e) => { const t = e.target.closest('[data-go]'); if (t) { e.preventDefault(); go(t.dataset.go); } });
+
+// ---------------------------------------------------------------- API key
+const keyInput = $('#keyinput');
+$('#showkey').addEventListener('change', (e) => { keyInput.type = e.target.checked ? 'text' : 'password'; });
+$('#keyform').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const k = keyInput.value.trim();
+  if (!/^[A-Za-z0-9]{16,64}$/.test(k)) { $('#keyerr').textContent = 'That does not look like an AviationStack key. Copy it again from your dashboard.'; return; }
+  $('#keyerr').textContent = '';
+  S.key = k;
+  if ($('#remember').checked) store.set('aeroscope_key', k); else { store.del('aeroscope_key'); store.set('aeroscope_key', k, 'session'); }
+  startSession();
+});
+$('#changekey').addEventListener('click', () => {
+  store.del('aeroscope_key'); S.key = null; keyInput.value = '';
+  $('#session').classList.add('hidden'); closePanel(); go('live'); keyInput.focus();
+});
+function monthKey() { const d = new Date(); return 'aeroscope_req_' + d.getFullYear() + '_' + (d.getMonth() + 1); }
+function countRequest() {
+  S.requests++;
+  const m = Number(store.get(monthKey()) || 0) + 1;
+  store.set(monthKey(), String(m));
+  $('#reqpill').textContent = `${S.requests} request${S.requests === 1 ? '' : 's'} now · ${m} this month here`;
+}
+function startSession() {
+  $('#session').classList.remove('hidden');
+  $('#keypill').textContent = 'Key ····' + S.key.slice(-4);
+  go('live');
+  loadPython().then(() => { if (PY.ns) PY.call('set_key', S.key); }).catch(() => {});
+  renderRecent();
+}
+const ERRORS = {
+  invalid_access_key: 'This API key is not valid. Copy it again from your AviationStack dashboard.',
+  missing_access_key: 'No API key was sent.',
+  inactive_user: 'This AviationStack account is not active yet. Check your email to confirm it.',
+  usage_limit_reached: 'This key has used all its requests for this month.',
+  rate_limit_reached: 'Too many requests in a short time. Wait a minute and try again.',
+  function_access_restricted: 'Your AviationStack plan does not allow this request.',
+};
+const errText = (e, status) => (e && (ERRORS[e.code] || e.message)) || (status === 0 ? 'Could not reach AviationStack. Check your internet connection.' : 'AviationStack answered with HTTP ' + status + '.');
+
+// ---------------------------------------------------------------- world map
+const map = L.map('map', { worldCopyJump: true, minZoom: 2, maxZoom: 12, zoomControl: true, attributionControl: true }).setView([24, 40], 3);
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/';
+L.tileLayer(ESRI + 'World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, attribution: 'Positions: The OpenSky Network · Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors' }).addTo(map);
+L.tileLayer(ESRI + 'World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 }).addTo(map);
+
+const W = { list: [], time: 0, byCs: new Map(), pts: null, sel: -1, loaded: false };
+const cv = $('#planes'), ctx = cv.getContext('2d');
+const PLANE = new Path2D('M0,-8 L1.3,-3 L8,1.6 L8,3.3 L1.3,1.4 L1.1,5.6 L3.2,7.2 L3.2,8.3 L0,7.4 L-3.2,8.3 L-3.2,7.2 L-1.1,5.6 L-1.3,1.4 L-8,3.3 L-8,1.6 L-1.3,-3 Z');
+const altColor = (m) => (m == null ? '#94a3b8' : m < 3000 ? '#34d399' : m < 9000 ? '#38bdf8' : '#f59e0b');
+
+async function loadWorld() {
+  try {
+    const r = await fetch('data/world.json?m=' + Math.floor(Date.now() / 60000), { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    const selId = W.sel >= 0 && W.list[W.sel] ? W.list[W.sel].id : null;
+    W.time = j.time;
+    W.list = j.aircraft.map((a) => ({ id: a[0], cs: a[1], country: a[2], lat: a[3], lon: a[4], alt: a[5], spd: a[6], hdg: a[7], t: a[8] }));
+    W.byCs = new Map(W.list.filter((p) => p.cs).map((p, i) => [p.cs.toUpperCase(), p]));
+    W.sel = selId ? W.list.findIndex((p) => p.id === selId) : -1;
+    W.loaded = true;
+    renderStats(); draw();
+    if (W.sel >= 0 && $('#panel').dataset.kind === 'plane') showPlane(W.sel, false);
+  } catch (e) {
+    $('#s-time').textContent = 'Live positions are not available right now. Try again in a few minutes.';
+  }
+}
+function renderStats() {
+  $('#s-count').textContent = fmt(W.list.length);
+  const d = new Date(W.time * 1000);
+  const mins = Math.max(0, Math.round((Date.now() / 1000 - W.time) / 60));
+  $('#s-time').innerHTML = `Positions from the OpenSky Network at <b>${clock(d)}</b> (${mins} min ago), updated about every 15 minutes. Between updates, planes move by their speed and heading.`;
+}
+setInterval(loadWorld, 3 * 60 * 1000);
+setInterval(() => { if (W.loaded) renderStats(); }, 30000);
+
+// position now, estimated from the last report (speed in km/h, heading in degrees)
+function estimate(p, nowSec) {
+  if (p.spd == null || p.hdg == null || !p.t) return [p.lat, p.lon];
+  const h = Math.min(Math.max(nowSec - p.t, 0), 1200) / 3600;
+  const d = (p.spd * h) / 6371;
+  const br = (p.hdg * Math.PI) / 180, p1 = (p.lat * Math.PI) / 180, l1 = (p.lon * Math.PI) / 180;
+  const p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(br));
+  const l2 = l1 + Math.atan2(Math.sin(br) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2));
+  return [(p2 * 180) / Math.PI, ((((l2 * 180) / Math.PI) + 540) % 360) - 180];
+}
+function resizeCanvas() {
+  const el = map.getContainer(), d = window.devicePixelRatio || 1;
+  cv.width = Math.round(el.clientWidth * d); cv.height = Math.round(el.clientHeight * d);
+  cv.style.width = el.clientWidth + 'px'; cv.style.height = el.clientHeight + 'px';
+  draw();
+}
+function draw() {
+  const d = window.devicePixelRatio || 1;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (!W.list.length || !$('#v-live').classList.contains('on')) return;
+  const now = Date.now() / 1000, z = map.getZoom();
+  const s = z <= 2 ? 0.55 : z <= 3 ? 0.65 : z <= 5 ? 0.8 : z <= 7 ? 1 : 1.2;
+  const w = cv.width / d, h = cv.height / d, b = map.getBounds();
+  const offs = [];
+  for (let k = Math.floor((b.getWest() + 180) / 360); k <= Math.floor((b.getEast() + 180) / 360); k++) offs.push(k * 360);
+  const pts = new Float32Array(W.list.length * 2).fill(-1e5);
+  for (let i = 0; i < W.list.length; i++) {
+    const p = W.list[i];
+    const [la, lo] = estimate(p, now);
+    for (const off of offs) {
+      const pt = map.latLngToContainerPoint([la, lo + off]);
+      if (pt.x < -12 || pt.y < -12 || pt.x > w + 12 || pt.y > h + 12) continue;
+      pts[2 * i] = pt.x; pts[2 * i + 1] = pt.y;
+      const r = ((p.hdg || 0) * Math.PI) / 180, c = Math.cos(r) * s * d, sn = Math.sin(r) * s * d;
+      ctx.setTransform(c, sn, -sn, c, pt.x * d, pt.y * d);
+      ctx.fillStyle = altColor(p.alt);
+      ctx.fill(PLANE);
+    }
+  }
+  W.pts = pts;
+  if (W.sel >= 0 && pts[2 * W.sel] > -1e4) {
+    const x = pts[2 * W.sel], y = pts[2 * W.sel + 1], p = W.list[W.sel];
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    ctx.beginPath(); ctx.arc(x, y, 15, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(244,114,182,.9)'; ctx.lineWidth = 2; ctx.stroke();
+    const r = ((p.hdg || 0) * Math.PI) / 180, c = Math.cos(r) * 1.5 * d, sn = Math.sin(r) * 1.5 * d;
+    ctx.setTransform(c, sn, -sn, c, x * d, y * d); ctx.fillStyle = '#ffffff'; ctx.fill(PLANE);
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    ctx.font = '600 12px ui-monospace,Consolas,monospace'; ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(7,13,26,.9)'; ctx.lineWidth = 4;
+    const label = p.cs || p.id.toUpperCase();
+    ctx.strokeText(label, x + 19, y + 4); ctx.fillText(label, x + 19, y + 4);
+  }
+}
+map.on('move', draw);
+map.on('zoomstart', () => { cv.style.opacity = 0; });
+map.on('zoomend', () => { draw(); cv.style.opacity = 1; });
+map.on('resize', resizeCanvas);
+window.addEventListener('resize', () => setTimeout(resizeCanvas, 50));
+setInterval(() => { if (!document.hidden && W.list.length) draw(); }, 1000);
+
+function nearestPlane(pt, maxPx) {
+  if (!W.pts) return -1;
+  let best = -1, bd = maxPx * maxPx;
+  for (let i = 0; i < W.list.length; i++) {
+    const dx = W.pts[2 * i] - pt.x, dy = W.pts[2 * i + 1] - pt.y, dd = dx * dx + dy * dy;
+    if (dd < bd) { bd = dd; best = i; }
+  }
+  return best;
+}
+let hoverRaf = 0;
+map.on('mousemove', (e) => {
+  if (hoverRaf) return;
+  hoverRaf = requestAnimationFrame(() => {
+    hoverRaf = 0;
+    const i = nearestPlane(e.containerPoint, 11), tip = $('#hovertip');
+    map.getContainer().style.cursor = i >= 0 ? 'pointer' : '';
+    if (i < 0) { tip.classList.add('hidden'); return; }
+    const p = W.list[i];
+    tip.textContent = `${p.cs || p.id.toUpperCase()} · ${p.alt != null ? fmt(p.alt) + ' m' : '—'}`;
+    tip.style.left = W.pts[2 * i] + 'px'; tip.style.top = W.pts[2 * i + 1] + 'px';
+    tip.classList.remove('hidden');
+  });
+});
+map.on('mouseout', () => $('#hovertip').classList.add('hidden'));
+map.on('click', (e) => { const i = nearestPlane(e.containerPoint, 14); if (i >= 0) { W.sel = i; showPlane(i, true); draw(); } });
+
+// ---------------------------------------------------------------- panel
+let pin = null;
+function openPanel(kind, html) {
+  const p = $('#panel'); p.dataset.kind = kind; p.innerHTML = html; p.classList.remove('hidden'); p.scrollTop = 0;
+  $('#stage').classList.add('withpanel');
+  const x = p.querySelector('.x'); if (x) x.addEventListener('click', closePanel);
+}
+function closePanel() {
+  $('#panel').classList.add('hidden'); $('#panel').dataset.kind = ''; $('#stage').classList.remove('withpanel');
+  W.sel = -1; if (pin) { map.removeLayer(pin); pin = null; } draw();
+}
+function tilesHTML(lat, lon, alt, spd, labelPos) {
+  return `<div class="tiles">
+    <div class="tile"><span>${labelPos || 'Latitude'}</span><b>${fmt(lat, 4)}</b></div>
+    <div class="tile"><span>Longitude</span><b>${fmt(lon, 4)}</b></div>
+    <div class="tile"><span>Altitude</span><b>${alt != null ? fmt(alt) + ' m' : '—'}</b><em>${alt != null ? fmt(alt * 3.28084) + ' ft' : 'not reported'}</em></div>
+    <div class="tile"><span>Speed</span><b>${spd != null ? fmt(spd) + ' km/h' : '—'}</b><em>${spd != null ? fmt(spd / 1.852) + ' knots' : 'not reported'}</em></div>
+  </div>`;
+}
+function routeHTML(depIata, dep, arrIata, arr) {
+  return `<div class="route">
+    <div><div class="iata">${esc(depIata || '···')}</div><div class="apname">${esc(dep || 'Unknown')}</div></div>
+    <div class="mid"><i></i>${PLANE_SVG}<i></i></div>
+    <div class="r"><div class="iata">${esc(arrIata || '···')}</div><div class="apname">${esc(arr || 'Unknown')}</div></div>
+  </div>`;
+}
+function showPlane(i, fly) {
+  const p = W.list[i];
+  const [la, lo] = estimate(p, Date.now() / 1000);
+  const when = new Date(p.t * 1000);
+  openPanel('plane', `
+    <div class="phead"><div><div class="eyebrow">Aircraft in the air</div><div class="fno">${esc(p.cs || p.id.toUpperCase())}</div>
+      <div class="sub">Registered in ${esc(p.country || 'unknown')} · transponder ${esc(p.id)}</div></div><button class="x" aria-label="Close">×</button></div>
+    ${tilesHTML(la, lo, p.alt, p.spd, 'Latitude (now)')}
+    <div class="tiles"><div class="tile"><span>Heading</span><b>${p.hdg != null ? fmt(p.hdg) + '°' : '—'}</b></div><div class="tile"><span>Last report</span><b>${pad(when.getHours())}:${pad(when.getMinutes())}</b><em>position now estimated</em></div></div>
+    <div class="actions">${p.cs ? `<button class="btn primary" id="lookup">Look up this flight · 1 request</button>` : ''}</div>
+    <p class="note">${p.cs ? 'The look-up asks AviationStack for this call sign\'s route and status, then saves it with <code>saving_of_details</code> from Python-Code-2.py.' : 'This aircraft is not sending a call sign, so it cannot be looked up.'}</p>`);
+  if (fly) map.flyTo([la, lo], Math.max(map.getZoom(), 6), { duration: 0.8 });
+  const b = $('#lookup'); if (b) b.addEventListener('click', () => lookupCallsign(p.cs));
+}
+
+// ---------------------------------------------------------------- Python (runs Python-Code-2.py in the browser)
+const PYODIDE = 'https://cdn.jsdelivr.net/pyodide/v0.28.3/full/';
+const PY = { ready: null, py: null, ns: null, out: [],
+  call(fn, ...args) { this.out = []; const r = this.py.globals.get(fn)(...args); return r === undefined ? null : r; } };
+const BOOT = `
+import ast, json, sys, types, http.client
+from js import XMLHttpRequest, aeroDb
+LAST = {'status': None, 'error': None}
+
+class _Response:
+    def __init__(self, status, text):
+        self.status, self._text = status, text
+    def read(self):
+        return self._text.encode('utf-8')
+
+class _HTTPSConnection:
+    # http.client.HTTPSConnection, sent through the browser
+    def __init__(self, host, *args, **kwargs):
+        self.host, self._resp = host, None
+    def request(self, method, url, body=None, headers=None):
+        x = XMLHttpRequest.new()
+        x.open(method, 'https://' + self.host + url, False)
+        x.send(body)
+        LAST['status'], LAST['error'] = x.status, None
+        try:
+            parsed = json.loads(x.responseText)
+            if isinstance(parsed, dict):
+                LAST['error'] = parsed.get('error')
+        except Exception:
+            pass
+        self._resp = _Response(x.status, x.responseText)
+    def getresponse(self):
+        return self._resp
+    def close(self):
+        pass
+http.client.HTTPSConnection = _HTTPSConnection
+
+class _Cursor:
+    # mysql.connector cursor, backed by the flights table in this browser
+    def __init__(self, dictionary=False):
+        self.dictionary, self._cols, self._rows = dictionary, [], []
+    def execute(self, query, params=()):
+        out = json.loads(aeroDb.exec(query.replace('%s', '?'), json.dumps(list(params))))
+        self._cols, self._rows = out['cols'], out['rows']
+    def fetchone(self):
+        if not self._rows:
+            return None
+        row = self._rows.pop(0)
+        return dict(zip(self._cols, row)) if self.dictionary else tuple(row)
+    def fetchall(self):
+        rows, self._rows = self._rows, []
+        return [dict(zip(self._cols, r)) if self.dictionary else tuple(r) for r in rows]
+
+class _Connection:
+    def cursor(self, dictionary=False):
+        return _Cursor(dictionary)
+    def commit(self):
+        pass
+    def close(self):
+        pass
+
+_connector = types.ModuleType('mysql.connector')
+_connector.connect = lambda **kwargs: _Connection()
+_mysql = types.ModuleType('mysql')
+_mysql.connector = _connector
+sys.modules['mysql'], sys.modules['mysql.connector'] = _mysql, _connector
+
+# Load the program's functions. The questions and the while loop at the bottom are left out:
+# the website asks for the key once and runs the body of the loop for each search.
+_tree = ast.parse(USER_CODE)
+_tree.body = [n for n in _tree.body if isinstance(n, (ast.Import, ast.ImportFrom, ast.FunctionDef))]
+program = {'__name__': 'Python-Code-2'}
+exec(compile(_tree, 'Python-Code-2.py', 'exec'), program)
+program.update(username='browser', passcode='', key='')
+connection = program['connection_of_database']()
+
+def set_key(k):
+    program['key'] = k
+
+def run_search(flight_number):
+    # the body of the program's while loop
+    flight_data = program['finding_of_flightdata'](flight_number)
+    if flight_data:
+        program['saving_of_details'](connection, flight_number, flight_data)
+        program['show_latest_flight_status'](connection, flight_number)
+    return json.dumps({'data': flight_data, 'status': LAST['status'], 'error': LAST['error']})
+
+def save_given(flight_number, data_json):
+    program['saving_of_details'](connection, flight_number, json.loads(data_json))
+    program['show_latest_flight_status'](connection, flight_number)
+
+def show_saved(flight_number):
+    program['show_latest_flight_status'](connection, flight_number)
+`;
+function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Could not load ' + src)); document.head.appendChild(s); }); }
+function pyState(text, cls) { $('#pystate').innerHTML = text; $('#pydot').className = 'dot ' + (cls || ''); }
+function loadPython() {
+  if (PY.ready) return PY.ready;
+  pyState('Loading Python and Python-Code-2.py…', 'wait');
+  PY.ready = (async () => {
+    await dbReady;
+    if (typeof loadPyodide !== 'function') await loadScript(PYODIDE + 'pyodide.js');
+    const py = await loadPyodide({ indexURL: PYODIDE });
+    py.setStdout({ batched: (line) => PY.out.push(line) });
+    py.setStderr({ batched: (line) => PY.out.push(line) });
+    const code = await (await fetch('Python-Code-2.py', { cache: 'no-cache' })).text();
+    py.globals.set('USER_CODE', code);
+    py.runPython(BOOT);
+    PY.py = py; PY.ns = true;
+    if (S.key) PY.call('set_key', S.key);
+    pyState('Ready: searches run <b>Python-Code-2.py</b> in your browser', 'ok');
+    return py;
+  })().catch((e) => { PY.ready = null; pyState('Python could not load. Check your connection and search again.', ''); throw e; });
+  return PY.ready;
+}
+
+// ---------------------------------------------------------------- search
+$('#searchform').addEventListener('submit', (e) => { e.preventDefault(); const v = $('#q').value.replace(/\s+/g, '').toUpperCase(); if (v) searchFlight(v); });
+function busyPanel(title, text) {
+  openPanel('busy', `<div class="phead"><div><div class="eyebrow">${esc(title)}</div><div class="fno">${esc(text)}</div></div><button class="x" aria-label="Close">×</button></div>
+    <div class="notice"><span class="spinner"></span>&nbsp; <span id="busytext">Starting Python…</span></div>`);
+}
+async function searchFlight(flightNumber) {
+  if (!S.key) { go('live'); return; }
+  $('#searchbtn').disabled = true;
+  W.sel = -1; if (pin) { map.removeLayer(pin); pin = null; } draw();
+  busyPanel('Searching', flightNumber);
+  try {
+    await loadPython();
+    $('#busytext').textContent = 'Running finding_of_flightdata("' + flightNumber + '")…';
+    await nextFrame();
+    countRequest();
+    const res = JSON.parse(PY.call('run_search', flightNumber));
+    showResult(flightNumber, res, PY.out.slice());
+  } catch (e) {
+    openPanel('error', `<div class="phead"><div><div class="eyebrow">Search</div><div class="fno">${esc(flightNumber)}</div></div><button class="x" aria-label="Close">×</button></div><div class="notice bad">${esc(e.message || e)}</div>`);
+  } finally { $('#searchbtn').disabled = false; renderRecent(); }
+}
+async function lookupCallsign(cs) {
+  busyPanel('Looking up', cs);
+  let res;
+  try {
+    countRequest();
+    const r = await fetch('https://api.aviationstack.com/v1/flights?' + new URLSearchParams({ access_key: S.key, flight_icao: cs }));
+    const body = await r.json().catch(() => null);
+    res = { status: r.status, data: r.ok && body && Array.isArray(body.data) && body.data.length ? body.data[0] : null, error: body && body.error };
+  } catch (e) { res = { status: 0, data: null, error: null }; }
+  if (!res.data) { showResult(cs, res, []); return; }
+  const fn = (res.data.flight && res.data.flight.iata) || cs;
+  try {
+    await loadPython();
+    PY.call('save_given', fn, JSON.stringify(res.data));
+    showResult(fn, res, PY.out.slice());
+  } catch (e) { showResult(fn, res, ['Python could not run: ' + (e.message || e)]); }
+  renderRecent();
+}
+async function showSaved(fn) {
+  busyPanel('Saved flight', fn);
+  try { await loadPython(); PY.call('show_saved', fn); showResult(fn, { status: 'saved', data: null }, PY.out.slice(), true); } catch (e) { closePanel(); }
+}
+function latestRow(fn) {
+  const st = db.prepare('SELECT * FROM flights WHERE flight_number=? ORDER BY timestamp DESC LIMIT 1');
+  st.bind([fn]); const row = st.step() ? st.getAsObject() : null; st.free(); return row;
+}
+function showResult(fn, res, lines, savedOnly) {
+  const data = res.data, row = db ? latestRow(fn) : null;
+  const out = lines.length ? `<details class="pyout"${!row ? ' open' : ''}><summary>Output from <code>Python-Code-2.py</code></summary><pre>${esc(lines.join('\n'))}</pre></details>` : '';
+  if (!row || (!data && !savedOnly)) {
+    const notFound = res.status === 200;
+    openPanel('result', `<div class="phead"><div><div class="eyebrow">Search</div><div class="fno">${esc(fn)}</div></div><button class="x" aria-label="Close">×</button></div>
+      <div class="notice ${notFound ? '' : 'bad'}">${notFound ? `AviationStack has no flight matching <b>${esc(fn)}</b> right now. Check the number (for example <b>AI112</b> or <b>6E2341</b>) and try again.` : esc(errText(res.error, res.status))}</div>${out}`);
+    return;
+  }
+  const status = String(row.status), showPos = status === 'active' || status === 'scheduled';
+  const airline = data && data.airline && data.airline.name;
+  const depIata = data && data.departure && data.departure.iata, arrIata = data && data.arrival && data.arrival.iata;
+  openPanel('result', `
+    <div class="phead"><div><div class="eyebrow">${savedOnly ? 'Saved flight' : 'Flight'}</div><div class="fno">${esc(row.flight_number)}</div>
+      <div class="sub">${esc(airline || (savedOnly ? 'From the flights table' : ''))}</div><span class="badge ${statusClass(status)}">${esc(status)}</span></div><button class="x" aria-label="Close">×</button></div>
+    ${routeHTML(depIata, row.departure, arrIata, row.arrival)}
+    ${showPos ? tilesHTML(row.latitude, row.longitude, row.altitude, row.speed) : '<div class="notice">The flight has landed, is scheduled, or is not currently en route, so the program does not show a position.</div>'}
+    <div class="saved"><svg viewBox="0 0 24 24"><path d="M9 16.2l-3.5-3.5L4 14.2l5 5 11-11-1.4-1.4z"/></svg>${savedOnly ? 'Saved' : 'Saved to the flights table'} · row ${esc(row.id)} · ${esc(row.timestamp)}</div>
+    <div class="actions">
+      ${row.latitude != null && row.longitude != null ? '<button class="btn" id="showmap">Show on map</button>' : ''}
+      ${savedOnly ? `<button class="btn primary" id="refetch">Get the latest · 1 request</button>` : ''}
+    </div>
+    ${out}`);
+  const sm = $('#showmap');
+  if (sm) sm.addEventListener('click', () => focusResult(row, data));
+  const rf = $('#refetch'); if (rf) rf.addEventListener('click', () => searchFlight(fn));
+  if (!savedOnly) focusResult(row, data, true);
+}
+function focusResult(row, data, quiet) {
+  const icao = data && data.flight && data.flight.icao ? String(data.flight.icao).toUpperCase() : null;
+  const live = icao && W.byCs.get(icao);
+  if (pin) { map.removeLayer(pin); pin = null; }
+  if (live) {
+    W.sel = W.list.indexOf(live);
+    const [la, lo] = estimate(live, Date.now() / 1000);
+    map.flyTo([la, lo], Math.max(map.getZoom(), 6), { duration: 0.8 }); draw();
+  } else if (row.latitude != null && row.longitude != null) {
+    pin = L.marker([row.latitude, row.longitude], { icon: L.divIcon({ className: '', html: '<div class="pin"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }) }).addTo(map)
+      .bindTooltip(esc(row.flight_number) + ' · saved position', { direction: 'right', offset: [10, 0] });
+    if (!quiet || row.status === 'active') map.flyTo([row.latitude, row.longitude], Math.max(map.getZoom(), 5), { duration: 0.8 });
+  }
+}
+function renderRecent() {
+  if (!db) return;
+  const res = db.exec('SELECT flight_number FROM flights GROUP BY flight_number ORDER BY MAX(id) DESC LIMIT 6');
+  const list = res.length ? res[0].values.map((r) => r[0]) : [];
+  $('#recent').innerHTML = list.length ? '<span class="lbl">Saved:</span>' + list.map((f) => `<button class="chip" data-saved="${esc(f)}">${esc(f)}</button>`).join('') : '';
+}
+$('#recent').addEventListener('click', (e) => { const b = e.target.closest('[data-saved]'); if (b) showSaved(b.dataset.saved); });
+
+// ---------------------------------------------------------------- database (the project's SQL code)
+const MYSQL_CODE = `CREATE DATABASE  flight_data;
+USE flight_data;
+CREATE TABLE  flights (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    flight_number VARCHAR(10) NOT NULL,
+    latitude FLOAT,
+    longitude FLOAT,
+    altitude INT,
+    speed INT,
+    departure VARCHAR(100),
+    arrival VARCHAR(100),
+    status VARCHAR(20),
+    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);`;
+// The same table in SQLite (the browser's database): AUTO_INCREMENT becomes AUTOINCREMENT, the default time is local
+// time like MySQL's, and a trigger rounds altitude and speed to whole numbers the way a MySQL INT column does.
+const SQLITE_TABLE = `CREATE TABLE IF NOT EXISTS flights (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    flight_number VARCHAR(10) NOT NULL,
+    latitude FLOAT,
+    longitude FLOAT,
+    altitude INT,
+    speed INT,
+    departure VARCHAR(100),
+    arrival VARCHAR(100),
+    status VARCHAR(20),
+    timestamp TIMESTAMP DEFAULT (datetime('now','localtime'))
+);
+CREATE TRIGGER IF NOT EXISTS flights_int_columns AFTER INSERT ON flights BEGIN
+    UPDATE flights SET altitude = CAST(ROUND(altitude) AS INTEGER), speed = CAST(ROUND(speed) AS INTEGER) WHERE id = NEW.id;
+END;`;
+// The 7 flights saved by the original program in MySQL on 5 December 2024.
+const ORIGINAL_ROWS = [
+  [48, 'AI112', 40.1195, 49.7776, 11887, 969, 'Heathrow', 'Indira Gandhi International', 'scheduled', '2024-12-05 00:03:52'],
+  [49, 'AI647', null, null, null, null, 'Chhatrapati Shivaji International (Sahar International)', 'Govardhanpur', 'landed', '2024-12-05 00:11:08'],
+  [50, '6E847', null, null, null, null, 'Madras International (Meenambakkam)', 'Bangalore International Airport', 'landed', '2024-12-05 00:11:29'],
+  [51, '6E812', null, null, null, null, 'Dr. Babasaheb Ambedkar International', 'Netaji Subhas Chandra', 'landed', '2024-12-05 00:15:45'],
+  [52, 'QP561', 23.3337, 43.385, 10973, 730, 'Chhatrapati Shivaji International (Sahar International)', 'King Abdulaziz International', 'active', '2024-12-05 00:25:28'],
+  [53, 'QP585', 20.9819, 66.4655, 11278, 900, 'Abu Dhabi International', 'Chhatrapati Shivaji International (Sahar International)', 'active', '2024-12-05 00:27:05'],
+  [54, 'QP1141', 21.3082, 80.6702, 11582, 774, 'Netaji Subhas Chandra', 'Chhatrapati Shivaji International (Sahar International)', 'scheduled', '2024-12-05 00:27:30'],
+];
+const COLS = ['id', 'flight_number', 'latitude', 'longitude', 'altitude', 'speed', 'departure', 'arrival', 'status', 'timestamp'];
+let SQL = null, db = null;
+const DB_KEY = 'aeroscope_db_v1';
+function seedDb() {
+  db = new SQL.Database();
+  db.exec(SQLITE_TABLE);
+  const st = db.prepare(`INSERT INTO flights (${COLS.join(',')}) VALUES (?,?,?,?,?,?,?,?,?,?)`);
+  ORIGINAL_ROWS.forEach((r) => st.run(r));
+  st.free();
+  persistDb();
+}
+function persistDb() {
+  try {
+    const bytes = db.export();
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    store.set(DB_KEY, btoa(s));
+  } catch (e) { /* storage full or blocked: keep working in memory */ }
+}
+const dbReady = (async () => {
+  try { SQL = await initSqlJs({ locateFile: (f) => 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.13.0/' + f }); }
+  catch (e) { $('#mysql').textContent = 'Could not load the in-browser database (sql.js). Check your internet connection and reload.'; return; }
+  const saved = store.get(DB_KEY);
+  if (saved) {
+    try { const bin = atob(saved); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); db = new SQL.Database(u); db.exec(SQLITE_TABLE); } catch (e) { seedDb(); }
+  } else seedDb();
+  if (S.view === 'database') initDbConsole();
+  renderRecent();
+})();
+// the bridge Python's mysql.connector uses
+window.aeroDb = {
+  exec(sql, paramsJson) {
+    const st = db.prepare(sql);
+    st.bind(JSON.parse(paramsJson));
+    const cols = st.getColumnNames(), rows = [];
+    while (st.step()) rows.push(st.get());
+    st.free();
+    if (!/^\s*select/i.test(sql)) persistDb();
+    return JSON.stringify({ cols, rows });
+  },
+};
+
+// ---------------------------------------------------------------- MySQL-style console
+let mysqlReady = false;
+function mysqlTable(columns, rows) {
+  const cell = (v) => (v === null || v === undefined ? 'NULL' : String(v));
+  const w = columns.map((c, i) => Math.max(c.length, ...rows.map((r) => cell(r[i]).length)));
+  const line = '+' + w.map((n) => '-'.repeat(n + 2)).join('+') + '+';
+  const numCol = columns.map((c, i) => rows.length && rows.every((r) => r[i] === null || typeof r[i] === 'number'));
+  const fmtRow = (r) => '| ' + r.map((v, i) => (numCol[i] ? cell(v).padStart(w[i]) : cell(v).padEnd(w[i]))).join(' | ') + ' |';
+  const head = '| ' + columns.map((c, i) => c.padEnd(w[i])).join(' | ') + ' |';
+  return [line, head, line, ...rows.map(fmtRow), line].join('\n');
+}
+function mysqlPrint(text, cls) { const s = document.createElement('span'); if (cls) s.className = cls; s.textContent = text + '\n'; $('#mysql').insertBefore(s, $('#mysqlprompt')); }
+function runSql(raw) {
+  const sql = raw.trim();
+  const t0 = performance.now();
+  const secs = () => ((performance.now() - t0) / 1000).toFixed(2);
+  const low = sql.replace(/;+\s*$/, '').trim().toLowerCase();
+  if (!low) return;
+  if (low === 'exit' || low === 'quit') { mysqlPrint('Bye (this console stays open in the browser).'); return; }
+  if (low === 'show databases') { mysqlPrint(mysqlTable(['Database'], [['flight_data']]) + `\n1 row in set (${secs()} sec)\n`); return; }
+  if (/^use\s+`?flight_data`?$/.test(low)) { mysqlPrint('Database changed\n'); return; }
+  if (/^use\s+/.test(low)) { mysqlPrint("ERROR 1049 (42000): Unknown database '" + low.replace(/^use\s+/, '') + "'\n", 'e'); return; }
+  if (low === 'show tables') { mysqlPrint(mysqlTable(['Tables_in_flight_data'], [['flights']]) + `\n1 row in set (${secs()} sec)\n`); return; }
+  if (/^(describe|desc|show columns from)\s+`?flights`?$/.test(low)) {
+    const types = { id: 'int', flight_number: 'varchar(10)', latitude: 'float', longitude: 'float', altitude: 'int', speed: 'int', departure: 'varchar(100)', arrival: 'varchar(100)', status: 'varchar(20)', timestamp: 'timestamp' };
+    const rows = COLS.map((c) => [c, types[c], c === 'id' || c === 'flight_number' ? 'NO' : 'YES', c === 'id' ? 'PRI' : '', c === 'timestamp' ? 'CURRENT_TIMESTAMP' : null, c === 'id' ? 'auto_increment' : c === 'timestamp' ? 'DEFAULT_GENERATED' : '']);
+    mysqlPrint(mysqlTable(['Field', 'Type', 'Null', 'Key', 'Default', 'Extra'], rows) + `\n${rows.length} rows in set (${secs()} sec)\n`); return;
+  }
+  try {
+    const before = db.getRowsModified();
+    const res = db.exec(sql);
+    const changed = db.getRowsModified() - before;
+    if (res.length) res.forEach((r) => mysqlPrint(mysqlTable(r.columns, r.values) + `\n${r.values.length} row${r.values.length === 1 ? '' : 's'} in set (${secs()} sec)\n`));
+    else if (/^\s*select/i.test(sql)) mysqlPrint(`Empty set (${secs()} sec)\n`);
+    else { mysqlPrint(`Query OK, ${changed} row${changed === 1 ? '' : 's'} affected (${secs()} sec)\n`); persistDb(); renderRecent(); }
+  } catch (e) { mysqlPrint('ERROR: ' + String(e.message || e) + '\n', 'e'); }
+}
+function initDbConsole() {
+  if (mysqlReady || !db) return;
+  mysqlReady = true;
+  const scr = $('#mysql');
+  scr.innerHTML = '';
+  const intro = document.createElement('span');
+  intro.textContent = 'Welcome to the AEROSCOPE database console.\nThe flights table below was created from the project\'s SQL code.\n\n';
+  scr.appendChild(intro);
+  const p = document.createElement('div'); p.id = 'mysqlprompt';
+  p.innerHTML = '<span>mysql&gt; </span><input id="mysqlin" spellcheck="false" autocomplete="off" aria-label="SQL query">';
+  scr.appendChild(p);
+  const hist = []; let hi = 0;
+  $('#mysqlin').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      const v = e.target.value; e.target.value = '';
+      mysqlPrint('mysql> ' + v);
+      if (v.trim()) { hist.push(v); hi = hist.length; }
+      runSql(v); scr.scrollTop = scr.scrollHeight;
+    } else if (e.key === 'ArrowUp') { if (hi > 0) { hi--; e.target.value = hist[hi]; } e.preventDefault(); }
+    else if (e.key === 'ArrowDown') { if (hi < hist.length) { hi++; e.target.value = hist[hi] || ''; } e.preventDefault(); }
+  });
+  scr.addEventListener('click', () => { if (!window.getSelection().toString()) focusMysql(); });
+  mysqlPrint('mysql> use flight_data;'); runSql('use flight_data;');
+  mysqlPrint('mysql> SELECT * FROM flights;'); runSql('SELECT * FROM flights;');
+}
+function focusMysql() { const i = $('#mysqlin'); if (i) i.focus({ preventScroll: true }); }
+$('#sqlcode').textContent = MYSQL_CODE;
+$('#dbreset').addEventListener('click', () => {
+  if (!db) return;
+  const b = $('#dbreset');
+  if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Click again to delete your saved rows'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Reset to the original 7 rows'; }, 4000); return; }
+  delete b.dataset.armed; b.textContent = 'Reset to the original 7 rows';
+  db.close(); seedDb(); renderRecent();
+  mysqlPrint('-- Table reset to the original 7 rows.'); mysqlPrint('mysql> SELECT * FROM flights;'); runSql('SELECT * FROM flights;');
+  $('#mysql').scrollTop = $('#mysql').scrollHeight;
+});
+$('#dbdownload').addEventListener('click', () => {
+  if (!db) return;
+  const q = (v) => (v === null ? 'NULL' : typeof v === 'number' ? String(v) : "'" + String(v).replace(/\\/g, '\\\\').replace(/'/g, "''") + "'");
+  const res = db.exec('SELECT * FROM flights ORDER BY id');
+  const rows = res.length ? res[0].values : [];
+  const text = `-- AEROSCOPE: flights saved on ${mysqlNow()}\n-- Import with:  mysql -u root -p < aeroscope_flights.sql\nCREATE DATABASE IF NOT EXISTS flight_data;\nUSE flight_data;\nCREATE TABLE IF NOT EXISTS flights (\n    id INT AUTO_INCREMENT PRIMARY KEY,\n    flight_number VARCHAR(10) NOT NULL,\n    latitude FLOAT,\n    longitude FLOAT,\n    altitude INT,\n    speed INT,\n    departure VARCHAR(100),\n    arrival VARCHAR(100),\n    status VARCHAR(20),\n    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP\n);\n` +
+    (rows.length ? `INSERT INTO flights (${COLS.join(', ')}) VALUES\n` + rows.map((r) => '(' + r.map(q).join(', ') + ')').join(',\n') + ';\n' : '');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+  a.download = 'aeroscope_flights.sql';
+  document.body.appendChild(a); a.click(); a.remove();
+});
+
+// ---------------------------------------------------------------- start
+(function boot() {
+  const saved = store.get('aeroscope_key') || store.get('aeroscope_key', 'session');
+  const m = Number(store.get(monthKey()) || 0);
+  $('#reqpill').textContent = `0 requests now · ${m} this month here`;
+  if (saved) { keyInput.value = saved; $('#remember').checked = !!store.get('aeroscope_key'); }
+  const hash = (location.hash || '').replace('#', '');
+  go(['live', 'database', 'about'].includes(hash) ? hash : 'live');
+  loadWorld();
+  if (!saved) keyInput.focus();
+})();
+</script>
+</body>
+</html>
